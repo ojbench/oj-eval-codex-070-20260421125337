@@ -98,14 +98,14 @@ class ACMOJClient:
 
         return result
 
-    def submit_file(self, problem_id: int, filepath: str) -> Optional[Dict]:
+    def submit_file(self, problem_id: int, filepath: str, language: str = "cpp") -> Optional[Dict]:
         try:
             with open(filepath, 'r') as f:
                 code = f.read()
         except Exception as e:
             print(f"Failed to read file {filepath}: {e}")
             return None
-        data = {"language": "c++", "code": code}
+        data = {"language": language, "code": code}
         result = self._make_request("POST", f"/problem/{problem_id}/submit", data=data)
         if result and 'id' in result:
             self._save_submission_id(result['id'])
@@ -134,6 +134,7 @@ def main():
     submit_file_parser = subparsers.add_parser("submit-file", help="Submit code file contents")
     submit_file_parser.add_argument("--problem-id", type=int, required=True, help="Problem ID")
     submit_file_parser.add_argument("--file", type=str, required=True, help="Path to source file (e.g. src.hpp)")
+    submit_file_parser.add_argument("--language", type=str, default="cpp", help="Language key (e.g., cpp or c++)")
 
     # Sub-command for checking submission status
     status_parser = subparsers.add_parser("status", help="Check submission status")
@@ -154,7 +155,7 @@ def main():
     if args.command == "submit":
         result = client.submit_git(args.problem_id, args.git_url)
     elif args.command == "submit-file":
-        result = client.submit_file(args.problem_id, args.file)
+        result = client.submit_file(args.problem_id, args.file, args.language)
     elif args.command == "status":
         result = client.get_submission_detail(args.submission_id)
     elif args.command == "abort":

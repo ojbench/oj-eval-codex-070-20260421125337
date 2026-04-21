@@ -1,4 +1,6 @@
 #include <bits/stdc++.h>
+#include "task.hpp"
+#include "cpu.hpp"
 #include "src.hpp"
 
 using namespace std;

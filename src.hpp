@@ -1,136 +1,102 @@
-#ifndef _SJTU_CPP_FINAL_SRC_HPP_
-#define _SJTU_CPP_FINAL_SRC_HPP_
+// CPU base and derived implementations
+#ifndef _SJTU_CPP_FINAL_CPU_HPP_
+#define _SJTU_CPP_FINAL_CPU_HPP_
 
-// Note: Do not include extra headers per problem rules.
+#include <vector>
+#include "task.hpp"
+
+using namespace std;
 
 typedef unsigned int uint;
 
 namespace sjtu {
-
-    struct Task {
-        uint task_id;
-        uint priority;
-        uint time;
-
-        explicit Task(uint _task_id = 0, uint _priority = 0, uint _time = 0) {
-            task_id = _task_id;
-            priority = _priority;
-            time = _time;
-        }
-
-        Task(const Task &rhs) {
-            task_id = rhs.task_id;
-            priority = rhs.priority;
-            time = rhs.time;
-        }
-
-        ~ Task() = default;
-    };
-
-    enum CPUState { idle = 0, busy = 1 };
-
+    // CPU base class, modifications is not allowed.
     class CPU {
     protected:
         CPUState state;
-        // We cannot include <vector>; use simple fixed-size array emulation.
-        // However, OJ description says tasks is a vector; we reimplement minimal behavior.
-        // To keep things simple and compliant, we maintain an array of tasks and size.
-        Task tasks_storage[2048];
-        unsigned int tasks_size;
+        vector<Task> tasks;
 
     public:
-        CPU() : tasks_size(0) { state = idle; }
+        CPU() : tasks() {
+            state = idle;
+        }
 
+        // Add a new task.
         int addTask(const Task &t) {
-            if (tasks_size >= 2048) return 0; // fail if overflow
-            tasks_storage[tasks_size++] = t;
+            tasks.push_back(t);
             return 1;
         }
 
+        // Change the priority of one process, return 1 if success and return 0 if fail.
         int changePriority(uint task_id, uint priority) {
-            for (unsigned int i = 0; i < tasks_size; ++i) {
-                if (tasks_storage[i].task_id == task_id) {
-                    tasks_storage[i].priority = priority;
+            for (auto &task: tasks)
+                if (task.task_id == task_id) {
+                    task.priority = priority;
                     return 1;
                 }
-            }
             return 0;
         }
 
-        virtual std::pair<CPUState, uint> run() = 0;
-        virtual ~CPU() = default;
+        virtual pair<CPUState, uint> run() = 0;
 
-    protected:
-        // helper to erase element at index i
-        void erase_index(unsigned int i) {
-            for (unsigned int j = i + 1; j < tasks_size; ++j) tasks_storage[j - 1] = tasks_storage[j];
-            if (tasks_size) --tasks_size;
-        }
+        virtual ~ CPU() = default;
     };
 
+    // FCFS method based CPU.
     class CPU_FCFS : public CPU {
     public:
-        std::pair<CPUState, uint> run() override {
-            // Find the earliest added task: since we append at end and never reorder, it is tasks_storage[0]
-            if (tasks_size == 0) {
+        pair<CPUState, uint> run() override {
+            if (tasks.empty()) {
                 state = idle;
-                return std::make_pair(idle, 0u);
+                return make_pair(idle, 0u);
             }
-            // Execute the first task for one unit
-            tasks_storage[0].time--;
-            uint cur_id = tasks_storage[0].task_id;
-            if (tasks_storage[0].time == 0) {
-                erase_index(0);
-            }
+            uint cur_id = tasks.front().task_id;
+            if (tasks.front().time > 0) tasks.front().time--;
+            if (tasks.front().time == 0) tasks.erase(tasks.begin());
             state = busy;
-            return std::make_pair(busy, cur_id);
+            return make_pair(busy, cur_id);
         }
     };
 
+    // SRTF method based CPU.
     class CPU_SRTF : public CPU {
     public:
-        std::pair<CPUState, uint> run() override {
-            if (tasks_size == 0) {
+        pair<CPUState, uint> run() override {
+            if (tasks.empty()) {
                 state = idle;
-                return std::make_pair(idle, 0u);
+                return make_pair(idle, 0u);
             }
-            // Choose task with smallest remaining time; tie-breaker: earliest arrival (lower index)
-            unsigned int idx = 0;
-            for (unsigned int i = 1; i < tasks_size; ++i) {
-                if (tasks_storage[i].time < tasks_storage[idx].time) idx = i;
+            size_t idx = 0;
+            for (size_t i = 1; i < tasks.size(); ++i) {
+                if (tasks[i].time < tasks[idx].time) idx = i;
             }
-            tasks_storage[idx].time--;
-            uint cur_id = tasks_storage[idx].task_id;
-            if (tasks_storage[idx].time == 0) {
-                erase_index(idx);
-            }
+            uint cur_id = tasks[idx].task_id;
+            if (tasks[idx].time > 0) tasks[idx].time--;
+            if (tasks[idx].time == 0) tasks.erase(tasks.begin() + static_cast<long>(idx));
             state = busy;
-            return std::make_pair(busy, cur_id);
+            return make_pair(busy, cur_id);
         }
     };
 
+    // Priority method based CPU.
     class CPU_PRIORITY : public CPU {
     public:
-        std::pair<CPUState, uint> run() override {
-            if (tasks_size == 0) {
+        pair<CPUState, uint> run() override {
+            if (tasks.empty()) {
                 state = idle;
-                return std::make_pair(idle, 0u);
+                return make_pair(idle, 0u);
             }
-            // Choose task with highest priority: smaller priority value is higher
-            unsigned int idx = 0;
-            for (unsigned int i = 1; i < tasks_size; ++i) {
-                if (tasks_storage[i].priority < tasks_storage[idx].priority) idx = i;
+            size_t idx = 0;
+            for (size_t i = 1; i < tasks.size(); ++i) {
+                if (tasks[i].priority < tasks[idx].priority) idx = i;
             }
-            tasks_storage[idx].time--;
-            uint cur_id = tasks_storage[idx].task_id;
-            if (tasks_storage[idx].time == 0) {
-                erase_index(idx);
-            }
+            uint cur_id = tasks[idx].task_id;
+            if (tasks[idx].time > 0) tasks[idx].time--;
+            if (tasks[idx].time == 0) tasks.erase(tasks.begin() + static_cast<long>(idx));
             state = busy;
-            return std::make_pair(busy, cur_id);
+            return make_pair(busy, cur_id);
         }
     };
 }
 
 #endif
-
